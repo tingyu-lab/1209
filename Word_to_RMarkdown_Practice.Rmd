@@ -1,0 +1,220 @@
+---
+title: "Word → R Markdown 練習文件"
+author: "教學用虛構資料"
+date: "`r Sys.Date()`"
+output:
+  github_document:
+    toc: true
+    toc_depth: 2
+    html_preview: false
+---
+
+# 練習目標
+
+將 Word 的標題、粗體、編號、表格與 R 程式碼轉成可執行的 `.Rmd`。
+
+## 使用說明
+
+本文件示範如何將 Word 文件整理成 R Markdown，並透過 Knit 產生 GitHub 相容的 Markdown 報告。資料為教學用虛構資料，不代表真實生物學實驗結果。
+
+# 1. 研究目的
+
+本練習示範如何使用 R 語言進行簡單的基因表現資料整理與視覺化。
+
+**主要目的：** 比較 Control 與 Treatment 兩組樣本的基因表現量，並產生圖表與摘要表格。
+
+# 2. 分析流程
+
+1. 載入 R 套件與示範資料。
+2. 檢查資料欄位與缺失值。
+3. 計算每個基因在兩組中的平均表現量。
+4. 繪製基因表現長條圖。
+5. 輸出摘要表格。
+
+# 3. 示範資料
+
+下表為虛構的基因表現資料。每一列代表一個基因，每一組包含三個樣本。
+
+| Gene | Control_1 | Control_2 | Control_3 | Treat_1 | Treat_2 | Treat_3 |
+|:---|---:|---:|---:|---:|---:|---:|
+| TP53  | 8.2 | 8.5 | 8.1 | 9.1 | 9.4 | 9.2 |
+| BRCA1 | 7.4 | 7.6 | 7.5 | 8.0 | 8.2 | 8.1 |
+| MKI67 | 5.1 | 5.3 | 5.2 | 7.2 | 7.5 | 7.4 |
+| ESR1  | 9.0 | 8.8 | 9.1 | 6.8 | 6.9 | 6.7 |
+| EGFR  | 4.5 | 4.7 | 4.6 | 6.0 | 6.2 | 6.1 |
+
+# 4. R 程式碼與分析
+
+以下程式會建立示範資料、檢查欄位與缺失值、計算各基因在兩組中的平均表現量及標準差，並產生長條圖與摘要表格。
+
+## 4.1 載入套件與建立資料
+
+```{r setup, message=FALSE, warning=FALSE}
+required_packages <- c("ggplot2", "dplyr", "tidyr", "knitr")
+
+missing_packages <- required_packages[
+  !vapply(required_packages, requireNamespace, logical(1), quietly = TRUE)
+]
+
+if (length(missing_packages) > 0) {
+  stop(
+    "缺少以下 R 套件：",
+    paste(missing_packages, collapse = ", "),
+    "。請先執行 install.packages(c(",
+    paste(sprintf('"%s"', missing_packages), collapse = ", "),
+    "))，再重新 Knit。"
+  )
+}
+install.packages(c(
+  "ggplot2",
+  "dplyr",
+  "tidyr",
+  "knitr",
+  "rmarkdown",
+  "markdown"
+))
+# Create example data
+expr <- data.frame(
+  Gene = c("TP53", "BRCA1", "MKI67", "ESR1", "EGFR"),
+  Control_1 = c(8.2, 7.4, 5.1, 9.0, 4.5),
+  Control_2 = c(8.5, 7.6, 5.3, 8.8, 4.7),
+  Control_3 = c(8.1, 7.5, 5.2, 9.1, 4.6),
+  Treat_1   = c(9.1, 8.0, 7.2, 6.8, 6.0),
+  Treat_2   = c(9.4, 8.2, 7.5, 6.9, 6.2),
+  Treat_3   = c(9.2, 8.1, 7.4, 6.7, 6.1)
+)
+```
+
+## 4.2 檢查資料欄位與缺失值
+
+先確認資料的欄位名稱、資料筆數與缺失值數量。這個檢查步驟補足原 Word 分析流程中列出的資料檢查項目，不會改變後續分析資料。
+
+```{r data-check}
+# 檢視資料結構與欄位名稱
+str(expr)
+library(ggplot2)
+library(dplyr)
+library(tidyr)
+library(knitr)
+
+
+# Create example data
+expr <- data.frame(
+  Gene = c("TP53", "BRCA1", "MKI67", "ESR1", "EGFR"),
+  Control_1 = c(8.2, 7.4, 5.1, 9.0, 4.5),
+  Control_2 = c(8.5, 7.6, 5.3, 8.8, 4.7),
+  Control_3 = c(8.1, 7.5, 5.2, 9.1, 4.6),
+  Treat_1   = c(9.1, 8.0, 7.2, 6.8, 6.0),
+  Treat_2   = c(9.4, 8.2, 7.5, 6.9, 6.2),
+  Treat_3   = c(9.2, 8.1, 7.4, 6.7, 6.1)
+)
+```
+
+## 4.2 檢查資料欄位與缺失值
+
+先確認資料的欄位名稱、資料筆數與缺失值數量。這個檢查步驟補足原 Word 分析流程中列出的資料檢查項目，不會改變後續分析資料。
+
+```{r data-check}
+# 檢視資料結構與欄位名稱
+str(expr)
+names(expr)
+dim(expr)
+
+# 計算每個欄位的缺失值數量
+missing_summary <- data.frame(
+  Column = names(expr),
+  Missing_Count = vapply(expr, function(x) sum(is.na(x)), integer(1))
+)
+
+knitr::kable(
+  missing_summary,
+  caption = "各欄位缺失值數量"
+)
+```
+
+## 4.3 整理資料並計算平均表現量
+
+以下保留 Word 原始程式碼的資料整理與計算邏輯：將寬格式轉為長格式，依樣本名稱辨識 Control 與 Treatment，再計算每個基因、每個組別的平均值與標準差。
+
+```{r summary-calculation}
+# Reshape data and calculate group means
+long_data <- expr %>%
+  pivot_longer(
+    cols = -Gene,
+    names_to = "Sample",
+    values_to = "Expression"
+  ) %>%
+  mutate(
+    Group = ifelse(grepl("^Control", Sample), "Control", "Treatment")
+  )
+
+summary_data <- long_data %>%
+  group_by(Gene, Group) %>%
+  summarise(
+    Mean_Expression = mean(Expression),
+    SD = sd(Expression),
+    .groups = "drop"
+  )
+
+print(summary_data)
+```
+
+## 4.4 摘要表格
+
+摘要表格包含基因名稱、組別、平均表現量與標準差。
+
+```{r summary-table}
+knitr::kable(
+  summary_data,
+  digits = 3,
+  col.names = c("Gene", "Group", "Mean Expression", "SD"),
+  caption = "各基因在 Control 與 Treatment 組的平均表現量與標準差"
+)
+```
+
+## 4.5 基因表現長條圖
+
+每個基因會呈現 Control 與 Treatment 兩組的平均表現量，以並排長條圖比較。
+
+```{r gene-expression-plot, fig.width=8, fig.height=5, fig.cap="五個基因在 Control 與 Treatment 組的平均表現量比較。"}
+# Plot gene expression
+ggplot(summary_data,
+       aes(x = Gene, y = Mean_Expression, fill = Group)) +
+  geom_col(position = "dodge") +
+  theme_bw() +
+  labs(
+    title = "Mean Gene Expression",
+    x = "Gene",
+    y = "Mean expression",
+    fill = "Group"
+  )
+```
+
+# 5. 預期輸出與說明
+
+當所有必要套件均已安裝，且 R Markdown 成功 Knit 後，報告應包含：
+
+- 一張比較五個基因在 Control 與 Treatment 組平均表現量的長條圖。
+- 一張包含 `Gene`、`Group`、`Mean_Expression` 與 `SD` 欄位的摘要表格。
+- 資料結構、欄位名稱及各欄位缺失值數量的檢查結果。
+- 程式碼與必要的文字說明。
+
+本報告使用 Word 文件中提供的虛構資料。圖表與摘要表格會由程式在 Knit 時即時計算；本文件不預先宣稱任何未經執行確認的分析結果。
+
+# 6. 套件需求與執行方式
+
+本文件使用以下 R 套件：
+
+- `ggplot2`：繪製基因表現長條圖。
+- `dplyr`：資料分組與摘要計算。
+- `tidyr`：將資料由寬格式轉為長格式。
+- `knitr`：在報告中輸出格式化摘要表格。
+- `rmarkdown`：執行 Knit 工作流程；通常需在 RStudio 中安裝。
+
+如尚未安裝套件，請先在 RStudio Console 執行：
+
+```{r install-instructions, eval=FALSE}
+install.packages(c("ggplot2", "dplyr", "tidyr", "knitr", "rmarkdown"))
+```
+
+接著開啟本 `.Rmd` 檔，在 RStudio 按下 **Knit**。YAML 已設定輸出格式為 `github_document`，成功後會產生 GitHub 相容的 `.md` 報告；圖表通常會另存為圖片檔，並由 Markdown 報告引用。
